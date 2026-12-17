@@ -6,6 +6,11 @@
 
   const pages = [
     {
+      href: '/patterns/poster-programme',
+      title: 'Poster programme',
+      body: 'A venue masthead, paired listings and a scrollable bill of event posters.'
+    },
+    {
       href: '/patterns/hero-layouts',
       title: 'Hero layouts',
       body: 'Five page openers: a default service opener, a brand statement, an editorial place hero, a compact utility hero and a full-bleed immersive hero.'
@@ -32,8 +37,8 @@
       <p class="kicker">Playground</p>
       <h1>Patterns</h1>
       <p class="intro">
-        Layout patterns built from the toolkit primitives. They carry no brand: colours come from
-        the roles, so what you are judging here is the layout and the spacing.
+        Layout patterns built from the toolkit primitives. The poster programme shows how
+        a local colour and artwork can give a layout its own identity.
       </p>
     </Stack>
 

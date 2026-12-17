@@ -111,6 +111,15 @@ scripts/generate-tokens.js    The v0.1.0 path of the token generator
 /* site-local: fonts, variables, global-styles, _tokens.generated.css */
 ```
 
+### Poster programmes
+
+Import `@thoughtfox/toolkit/layout/compositions/bill.css` for a venue or festival
+programme. Inside `.bill`, set `--bill-size` in container units to fit the name
+in `.bill-title`. Use `.bill-heading` for a heading and link, `.bill-pair` for
+two listings and `.bill-poster` for each framed item in a Reel. Set
+`--bill-ink` to a contrasting site colour or let it inherit the text colour.
+See [the playground example](playground/src/routes/patterns/poster-programme/+page.svelte).
+
 ### Components
 
 ```svelte
