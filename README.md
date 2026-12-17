@@ -111,6 +111,18 @@ scripts/generate-tokens.js    The v0.1.0 path of the token generator
 /* site-local: fonts, variables, global-styles, _tokens.generated.css */
 ```
 
+### Full-height action cards
+
+Import `@thoughtfox/toolkit/layout/compositions/action-cards.css`. Put three
+links inside `<nav class="action-cards" aria-label="Explore">`. Each link takes
+a decorative `<img alt="">`, a `<strong>` title and a `<span>` action.
+Cards stack below 48rem. Override `--action-height` to change the 100svh minimum.
+
+The [playground example](playground/src/routes/patterns/action-cards/+page.svelte)
+uses Unsplash photos for the [kitchen](https://images.unsplash.com/photo-1546964124-0cce460f38ef),
+[stage](https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3) and
+[bar](https://images.unsplash.com/photo-1608270586620-248524c67de9).
+
 ### Poster programmes
 
 Import `@thoughtfox/toolkit/layout/compositions/bill.css` for a venue or festival

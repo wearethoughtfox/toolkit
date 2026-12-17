@@ -6,6 +6,11 @@
 
   const pages = [
     {
+      href: '/patterns/action-cards#actions',
+      title: 'Full-height action cards',
+      body: 'Three edge-to-edge photo links with centred titles and outlined actions.'
+    },
+    {
       href: '/patterns/poster-programme',
       title: 'Poster programme',
       body: 'A venue masthead, paired listings and a scrollable bill of event posters.'
