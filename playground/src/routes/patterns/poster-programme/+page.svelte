@@ -202,6 +202,6 @@
     padding: 0 var(--space-xs) var(--space-m);
   }
   .bill-poster svg { width: 75%; margin: auto auto var(--space-s); }
-  .bill-poster:nth-child(even) { background: var(--bill-ink); color: var(--surface); }
+  .bill-poster:nth-child(even) { background: var(--bill-ink); color: #111; }
   .bill-poster :is(time, h3) { color: inherit; }
 </style>
