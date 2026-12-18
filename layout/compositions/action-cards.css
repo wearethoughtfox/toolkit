@@ -12,8 +12,8 @@
   gap: var(--space-m, 1.5rem);
   min-block-size: var(--action-height, 100svh);
   padding: var(--space-s, 1rem);
-  background: #000;
-  color: white;
+  background: var(--action-bg, #000);
+  color: var(--action-ink, white);
   text-align: center;
   text-decoration: none;
   text-transform: uppercase;
@@ -48,14 +48,14 @@
 }
 
 .action-cards > a:focus-visible {
-  outline: 4px solid white;
+  outline: 4px solid var(--action-ink, white);
   outline-offset: -8px;
 }
 
 .action-cards > a:is(:hover, :focus-visible) span {
-  color: #111;
-  background: white;
-  border-color: white;
+  color: var(--action-hover-ink, #111);
+  background: var(--action-ink, white);
+  border-color: var(--action-ink, white);
 }
 
 @media (width < 48rem) {
