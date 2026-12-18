@@ -25,6 +25,7 @@
 
   function move(direction) {
     const [first, second] = track.querySelectorAll('.bill-poster');
+    if (!second) return;
     track.scrollBy({ left: direction * (second.offsetLeft - first.offsetLeft) });
   }
 </script>
