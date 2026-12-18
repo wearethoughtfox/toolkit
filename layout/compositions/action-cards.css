@@ -58,6 +58,14 @@
   border-color: var(--action-ink, white);
 }
 
+@media (hover: none) {
+  .action-cards span {
+    color: var(--action-hover-ink, #111);
+    background: var(--action-ink, white);
+    border-color: var(--action-ink, white);
+  }
+}
+
 @media (width < 48rem) {
   .action-cards {
     grid-template-columns: minmax(0, 1fr);
