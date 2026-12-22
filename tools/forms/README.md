@@ -76,11 +76,11 @@ Today (Netlify), in outline. It's a Netlify form named `contact` with a `bot-fie
 After the move:
 
 ```html
-<form method="POST" action="https://forms.wearethoughtfox.com/api/forms/brickhouse/contact">
+<form method="POST" action="https://forms-brickhouse.wearethoughtfox.com/api/forms/brickhouse/contact">
   <p class="visually-hidden" aria-hidden="true">
     <label>Don't fill this out: <input name="bot-field" tabindex="-1" autocomplete="off" /></label>
   </p>
-  <label>Name <input name="name" autocomplete="name" /></label>
+  <label>Name <input name="name" autocomplete="name" required /></label>
   <label>Email <input name="email" type="email" autocomplete="email" required /></label>
   <label>Message <textarea name="message" rows="6" required></textarea></label>
   <button type="submit">Send</button>
@@ -128,7 +128,7 @@ form.addEventListener("submit", async (event) => {
 ## Newsletter signup (robertocarroll.com)
 
 ```html
-<form method="POST" action="https://forms.wearethoughtfox.com/api/forms/robertocarroll/subscribe">
+<form method="POST" action="https://forms-robertocarroll.wearethoughtfox.com/api/forms/robertocarroll/subscribe">
   <p class="visually-hidden" aria-hidden="true">
     <label>Don't fill this out: <input name="bot-field" tabindex="-1" autocomplete="off" /></label>
   </p>
@@ -140,6 +140,10 @@ form.addEventListener("submit", async (event) => {
 The route takes `email` and an optional `name`, and sends them to Maillayer's form endpoint for the form named in `config.js` (`maillayerForm`). On success PocketBase stores nothing; Maillayer has the subscriber. If Maillayer can't be reached, the address is saved in `form_submissions` (form `subscribe`, with `data.maillayer_error`) so it can be added by hand, and the visitor still sees the thank-you page.
 
 **Before relying on it, check the request body.** Maillayer documents the endpoint, but not (in anything I could read) the body it expects. See [research notes](#maillayer). If it differs, change only `maillayerRequest()` in `pb_hooks/forms/lib.js` and its test.
+
+## One instance per client
+
+Each client gets their own copy of this app: the same code, with its own Coolify app, volume, encryption key and hostname (`forms-<client>.wearethoughtfox.com`). Their messages are kept apart, and their instance can grow into a small CRM without touching anyone else's. The steps below use Brick House. For another client, swap the name, and set only that client's `FORMS_NOTIFY_…` variable. Every instance has the whole of `config.js`, so it would also accept posts for other sites; no site's form sends them there.
 
 ## Install on Hetzner + Coolify + Cloudflare Tunnel
 
@@ -200,7 +204,7 @@ For `MAILLAYER_URL`, PocketBase can use the public URL, or an internal one if bo
 2. Build pack: **Dockerfile**. Base directory: `/tools/forms`. Port: `8080`.
 3. Watch paths: `tools/forms/**`, so pushes to other parts of the repo don't redeploy it.
 4. Persistent storage: a volume mounted at `/pb/pb_data`. This is the database, logs and local backups. Without it, every deploy starts empty.
-5. Domain: `http://forms.wearethoughtfox.com` (http, not https: Cloudflare does TLS. HTTPS here causes redirect loops behind the tunnel, per [Coolify's tunnel docs](https://coolify.io/docs/knowledge-base/cloudflare/tunnels/all-resource)).
+5. Domain: `http://forms-brickhouse.wearethoughtfox.com` (http, not https: Cloudflare does TLS. HTTPS here causes redirect loops behind the tunnel, per [Coolify's tunnel docs](https://coolify.io/docs/knowledge-base/cloudflare/tunnels/all-resource)).
 6. Environment variables: see [below](#environment-variables). At least `PB_ENCRYPTION_KEY`, `TRUSTED_PROXY_HEADER`, the `SMTP_*` and `MAIL_*` values, and `FORMS_NOTIFY_BRICKHOUSE`.
 7. Deploy. Then make the superuser from the app's Terminal in Coolify:
 
@@ -216,11 +220,11 @@ Migrations run on each start. `--automigrate=false` stops the admin UI from writ
 
 The forms must be reachable from the public internet. Coolify must not be.
 
-- If the tunnel already sends all hostnames to the Coolify proxy (`http://localhost:80`, as in [Coolify's "all resources" setup](https://coolify.io/docs/knowledge-base/cloudflare/tunnels/all-resource)), add a CNAME for `forms` in Cloudflare DNS to the tunnel (or add a public hostname `forms.wearethoughtfox.com` → `http://localhost:80` in the tunnel's settings). Do the same for `mail` (Maillayer).
+- If the tunnel already sends all hostnames to the Coolify proxy (`http://localhost:80`, as in [Coolify's "all resources" setup](https://coolify.io/docs/knowledge-base/cloudflare/tunnels/all-resource)), add a CNAME for `forms-brickhouse` in Cloudflare DNS to the tunnel (or add a public hostname `forms-brickhouse.wearethoughtfox.com` → `http://localhost:80` in the tunnel's settings). Do the same for `mail` (Maillayer).
 - Coolify's own dashboard has no public hostname. It stays on Tailscale.
 - The Hetzner firewall should not allow 80/443 in from the internet if everything comes through the tunnel. Otherwise someone could reach Traefik directly, skip Cloudflare Access, and set their own `CF-Connecting-IP` header.
 
-Check: `curl -I https://forms.wearethoughtfox.com/api/health` should reach Cloudflare Access (step 5) and, once logged in, PocketBase.
+Check: `curl -I https://forms-brickhouse.wearethoughtfox.com/api/health` should reach Cloudflare Access (step 5) and, once logged in, PocketBase.
 
 ### 5. Lock everything except `/api/forms/` behind Cloudflare Access
 
@@ -228,19 +232,19 @@ PocketBase serves more than the admin UI (`/_/`): its REST API (`/api/collection
 
 In Cloudflare Zero Trust → Access → Applications:
 
-1. **Add an application** → Self-hosted. Name: `Forms admin`. Domain: `forms.wearethoughtfox.com`, path empty. Policy: **Allow**, Include → Emails → your address. Session duration as you like.
-2. **Add a second application** → Self-hosted. Name: `Forms public API`. Domain: `forms.wearethoughtfox.com`, path `api/forms/`. Policy: **Bypass**, Include → Everyone.
+1. **Add an application** → Self-hosted. Name: `Forms admin`. Domain: `forms-brickhouse.wearethoughtfox.com`, path empty. Policy: **Allow**, Include → Emails → your address. Session duration as you like.
+2. **Add a second application** → Self-hosted. Name: `Forms public API`. Domain: `forms-brickhouse.wearethoughtfox.com`, path `api/forms/`. Policy: **Bypass**, Include → Everyone.
 
 Cloudflare's [application paths](https://developers.cloudflare.com/cloudflare-one/policies/access/app-paths/) docs say the more specific path wins and doesn't inherit from the parent, so the bypass applies to `/api/forms/…` only. Forum posts report this behaving inconsistently, so **test it after setup**:
 
 ```bash
 # Should be a redirect to the Cloudflare Access login (302/403), not PocketBase:
-curl -sI https://forms.wearethoughtfox.com/_/
-curl -sI https://forms.wearethoughtfox.com/api/health
-curl -s -X POST https://forms.wearethoughtfox.com/api/collections/_superusers/auth-with-password
+curl -sI https://forms-brickhouse.wearethoughtfox.com/_/
+curl -sI https://forms-brickhouse.wearethoughtfox.com/api/health
+curl -s -X POST https://forms-brickhouse.wearethoughtfox.com/api/collections/_superusers/auth-with-password
 
 # Should reach PocketBase: a 303 to the Brick House thank-you page.
-curl -si -X POST https://forms.wearethoughtfox.com/api/forms/brickhouse/contact \
+curl -si -X POST https://forms-brickhouse.wearethoughtfox.com/api/forms/brickhouse/contact \
   -d 'email=test@example.com&message=Access+test&bot-field=' | head -5
 ```
 
@@ -441,9 +445,9 @@ From memory, not re-checked here: the SES steps (domain verification, sandbox, S
 
 ## Open decisions
 
-1. **The forms hostname.** `forms.wearethoughtfox.com` is assumed everywhere. One hostname for all sites keeps it simple; a per-site one (`forms.brickhouse…`) looks tidier to clients but needs a tunnel route, Access app and config per site.
-2. **Brick House's real domain** in `config.js` (now `https://brickhouse.example`), and whether `www.` is used.
-3. **Required fields** for Brick House: email and message are required, name isn't. Match whatever the current form's `required` attributes are.
+1. **Forms hostnames:** one instance per client, at `forms-<client>.wearethoughtfox.com`. A single level under the domain keeps it covered by Cloudflare's free certificate.
+2. **Brick House's address** in `config.js` is the preview, `https://brickhouse.wearethoughtfox.com`. Change `url` to `https://www.brickhouseconservation.co.uk` when the domain moves.
+3. **Required fields** for Brick House: name, email and message, as on the site's form.
 4. **Retention:** 365 days for messages and 30 for spam are my defaults. Shorter is better for privacy; the emails are the working copy.
 5. **Keep spam records?** They help find false positives, and are deleted after 30 days. The other choice is to drop them at once.
 6. **Built-in vs mounted hooks** in Coolify (see [step 3](#3-pocketbase-as-a-coolify-app)). Built-in is the default here.

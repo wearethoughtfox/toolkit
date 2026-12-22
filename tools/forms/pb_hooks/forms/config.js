@@ -27,16 +27,17 @@ module.exports = function config(getenv) {
     // Brick House: replaces the Netlify form named "contact".
     brickhouse: {
       name: "Brick House",
-      // TODO(Rob): the real domain. It must match the site exactly
-      // (https, with or without www) or browsers' posts are refused.
-      url: "https://brickhouse.example",
-      origins: [],
+      // The preview address for now; /thanks is built from it. When the
+      // domain moves, set url to https://www.brickhouseconservation.co.uk.
+      // Origins must match exactly or browsers' posts are refused.
+      url: "https://brickhouse.wearethoughtfox.com",
+      origins: ["https://www.brickhouseconservation.co.uk"],
       notifyEnv: "FORMS_NOTIFY_BRICKHOUSE",
       honeypot: "bot-field", // the same name Netlify used, so the markup barely changes
       forms: {
         contact: {
           fields: ["name", "email", "message"],
-          required: ["email", "message"],
+          required: ["name", "email", "message"],
           thanks: "/thanks",
           turnstile: false,
         },
