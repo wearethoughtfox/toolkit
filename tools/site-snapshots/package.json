@@ -2,10 +2,12 @@
   "name": "site-snapshots",
   "private": true,
   "type": "module",
-  "description": "Screenshot every page of each Thought Fox site and diff against a baseline",
+  "description": "Screenshot every page of each Thought Fox site and diff against a baseline, and check the sitemap for pages nothing links to",
   "scripts": {
     "baseline": "node snap.js baseline",
-    "compare": "node snap.js compare"
+    "compare": "node snap.js compare",
+    "orphans": "node orphans.js",
+    "test": "node --test \"*.test.js\""
   },
   "dependencies": {
     "pixelmatch": "^8.0.0",
