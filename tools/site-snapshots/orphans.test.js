@@ -25,6 +25,20 @@ test('a page in the sitemap that nothing links to is an orphan', async () => {
 	assert.deepEqual(result.unreadable, []);
 });
 
+test('a link from the sitemap page does not rescue an orphan, and says so', async () => {
+	const result = await findOrphans({
+		xml: sitemap('/', '/studio/', '/studio/slaithwaite/', '/lost/', '/sitemap/'),
+		getPage: reader({
+			'/': links('/studio/', '/sitemap/'),
+			'/studio': links('/'),
+			'/sitemap': links('/', '/studio/', '/studio/slaithwaite/')
+		})
+	});
+	assert.deepEqual(result.orphans, ['/studio/slaithwaite', '/lost']);
+	assert.deepEqual(result.sitemapOnly, ['/studio/slaithwaite']);
+	assert.deepEqual(result.unreadable, []);
+});
+
 test('two pages that link only to each other are both orphans', async () => {
 	const result = await findOrphans({
 		xml: sitemap('/', '/a/', '/b/'),

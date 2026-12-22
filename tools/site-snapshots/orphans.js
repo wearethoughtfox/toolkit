@@ -10,8 +10,9 @@
 // reports every sitemap entry the walk never reaches.
 //
 // It reports and changes nothing, and exits 1 when it finds an orphan or can't
-// check a site you named, so a check can fail on one. Sites and folders come
-// from sites.json. No browser: it reads the HTML as built, so it runs anywhere
+// check a site you named, so a check can fail on one. Links on the site's own
+// /sitemap page don't count: it links to everything, so it would hide every
+// orphan there is. Sites and folders come from sites.json. No browser: it reads the HTML as built, so it runs anywhere
 // Node does.
 
 import { existsSync } from 'node:fs';
@@ -114,19 +115,28 @@ export function sitemapOrigins(xml) {
  * on it are unknown, so `unreadable` says how complete the walk was. With the
  * start page itself unreadable the walk never began: `walked` is false and no
  * page is called an orphan, because every one of them would look like one.
+ *
+ * The readable sitemap page is reached like any other, but the links on it are
+ * kept out of the walk. An orphan it does list is also in `sitemapOnly`.
  */
-export async function findOrphans({ xml, getPage, start = '/' }) {
+export async function findOrphans({ xml, getPage, start = '/', sitemapPage = '/sitemap' }) {
 	const listed = sitemapKeys(xml);
 	const origins = sitemapOrigins(xml);
 	const startKey = pageKey(start);
 	const reached = new Set([startKey]);
 	const queue = [startKey];
 	const unreadable = [];
+	const sitemapKey = pageKey(sitemapPage);
+	let onSitemapPage = new Set();
 	while (queue.length) {
 		const key = queue.shift();
 		const html = await getPage(key);
 		if (html == null) {
 			unreadable.push(key);
+			continue;
+		}
+		if (key === sitemapKey) {
+			onSitemapPage = new Set(linkedPaths(html, key, { origins }));
 			continue;
 		}
 		for (const next of linkedPaths(html, key, { origins })) {
@@ -137,11 +147,13 @@ export async function findOrphans({ xml, getPage, start = '/' }) {
 		}
 	}
 	const walked = !unreadable.includes(startKey);
+	const orphans = walked ? listed.filter((key) => !reached.has(key)) : [];
 	return {
 		listed,
 		walked,
 		reached: [...reached],
-		orphans: walked ? listed.filter((key) => !reached.has(key)) : [],
+		orphans,
+		sitemapOnly: orphans.filter((key) => onSitemapPage.has(key)),
 		unreadable
 	};
 }
@@ -244,7 +256,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
 			console.log(`\n${site.name}: not checked — ${error.message}`);
 			continue;
 		}
-		const { listed, orphans, unreadable, walked } = result;
+		const { listed, orphans, sitemapOnly, unreadable, walked } = result;
 		if (!walked) {
 			skipped.push(site.name);
 			console.log(
@@ -261,7 +273,9 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
 		}
 		checked.push(site.name);
 		console.log(`\n${site.name}: ${listed.length} pages in the sitemap, ${orphans.length} nothing links to`);
-		for (const key of orphans) console.log(`  orphan   ${key}`);
+		for (const key of orphans) {
+			console.log(`  orphan   ${key}${sitemapOnly.includes(key) ? '  (only the sitemap page links to it)' : ''}`);
+		}
 		if (unreadable.length) {
 			console.log(`  ${unreadable.length} linked page(s) could not be read, so the walk stopped there:`);
 			for (const key of unreadable.slice(0, 10)) console.log(`    unread ${key}`);

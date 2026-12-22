@@ -11,7 +11,7 @@ Used by [robertocarroll.com](https://robertocarroll.com) and Root Pilates & Cafe
 ## Install
 
 ```sh
-npm i -D github:wearethoughtfox/toolkit#v0.2.2
+npm i -D github:wearethoughtfox/toolkit#v0.3.1
 ```
 
 Pin a tag. Upgrade sites deliberately by bumping the tag, rebuilding, and
@@ -337,6 +337,34 @@ the package installs.
   style it.
 - Blocks (buttons, cards, navs) stay in each site — they carry the brand.
 - Rule of two: nothing enters this package until at least two sites need it.
+
+## v0.3.1
+
+**New: a readable sitemap page from the same list as `sitemap.xml`.** Keep one
+list of pages per site and give it to both helpers:
+
+```js
+// src/lib/content/pages.js: the site's one list of pages
+export const pages = [
+  { path: '/', title: 'Home', group: 'Main pages' },
+  ...work.map((w) => ({ path: `/work/${w.slug}`, title: w.title, group: 'Work', lastmod: w.date }))
+];
+
+sitemapXml({ siteUrl: site.url, entries: pages, trailingSlash: 'never' });
+sitemapGroups({ entries: pages, trailingSlash: 'never' });
+// → [{ title: 'Main pages', links: [{ href: '/', title: 'Home' }] }, …]
+```
+
+Each site draws its own `/sitemap` page from the groups, so it looks like that
+site. Link it from the footer. Don't link `sitemap.xml` there: crawlers find it
+through robots.txt, and people get a page of code. An entry with no `title` or
+`group` stops the build.
+
+The page is a convenience, not a fix for a page nothing links to. The orphan
+check in `tools/site-snapshots/` ignores links on `/sitemap` for that reason.
+
+**Also new since v0.3.0,** described above and below: full-height action cards,
+poster programmes, options for `npm run tokens`, and the shared deploy workflow.
 
 ## v0.3.0
 

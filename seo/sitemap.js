@@ -14,7 +14,7 @@
  * keep their first appearance.
  */
 
-import { canonicalUrl } from './urls.js';
+import { canonicalPath, canonicalUrl } from './urls.js';
 import { escapeXml } from './xml.js';
 
 const MAX_URLS = 50000;
@@ -72,4 +72,39 @@ export function sitemapXml({ siteUrl, entries, trailingSlash = 'ignore' }) {
 		throw new Error(`A sitemap holds at most ${MAX_URLS} URLs, got ${urls.length}; split it into an index`);
 	}
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
+/**
+ * The same entries as a readable page: groups of links for a site's own
+ * /sitemap page to render.
+ *
+ *   sitemapGroups({ trailingSlash: 'always', entries: [
+ *     { path: '/', title: 'Home', group: 'Main pages' },
+ *     { path: '/blog/hello', title: 'Hello', group: 'Blog', lastmod: post.date }
+ *   ] })
+ *   // [{ title: 'Main pages', links: [{ href: '/', title: 'Home' }] }, …]
+ *
+ * Give sitemapXml() and this the same list, so the two can't drift apart. The
+ * same rules apply: noindex entries are left out, and duplicates (after the
+ * slash policy) keep their first appearance. Groups and links stay in the
+ * order given. Every entry needs a title and a group; one without stops the
+ * build, because the alternative is a page quietly missing from the list.
+ */
+export function sitemapGroups({ entries, trailingSlash = 'ignore' }) {
+	const seen = new Set();
+	const groups = new Map();
+	for (const entry of entries) {
+		if (entry.noindex) continue;
+		const href = canonicalPath(entry.path, trailingSlash);
+		if (seen.has(href)) continue;
+		seen.add(href);
+		for (const field of ['title', 'group']) {
+			if (typeof entry[field] !== 'string' || !entry[field].trim()) {
+				throw new Error(`Sitemap entry ${entry.path}: ${field} is missing`);
+			}
+		}
+		if (!groups.has(entry.group)) groups.set(entry.group, []);
+		groups.get(entry.group).push({ href, title: entry.title });
+	}
+	return [...groups].map(([title, links]) => ({ title, links }));
 }

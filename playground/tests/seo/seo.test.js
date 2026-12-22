@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	absoluteUrl, buildHead, canonicalPath, canonicalUrl, escapeXml, jsonLdScript,
-	llmsTxt, normalizeSiteUrl, robotsMeta, robotsTxt, sitemapXml
+	llmsTxt, normalizeSiteUrl, robotsMeta, robotsTxt, sitemapGroups, sitemapXml
 } from '@thoughtfox/toolkit/seo';
 
 const site = {
@@ -211,6 +211,31 @@ test('sitemap rejects dates, priorities and frequencies it cannot write', () => 
 test('sitemap escapes URLs', () => {
 	const xml = sitemapXml({ siteUrl: site.url, entries: [{ path: '/a&b/<c>' }] });
 	assert.ok(xml.includes('<loc>https://www.example.com/a&amp;b/&lt;c&gt;</loc>'));
+});
+
+test('sitemap groups follow the XML: same pages, same slash policy, same duplicates', () => {
+	const entries = [
+		{ path: '/', title: 'Home', group: 'Main pages' },
+		{ path: '/work/a', title: 'A & B', group: 'Work', lastmod: '2026-01-02' },
+		{ path: '/about', title: 'About', group: 'Main pages' },
+		{ path: '/work/a/', title: 'A again', group: 'Work' },
+		{ path: '/thanks', noindex: true }
+	];
+	const groups = sitemapGroups({ entries, trailingSlash: 'always' });
+	assert.deepEqual(groups, [
+		{ title: 'Main pages', links: [{ href: '/', title: 'Home' }, { href: '/about/', title: 'About' }] },
+		{ title: 'Work', links: [{ href: '/work/a/', title: 'A & B' }] }
+	]);
+	const xml = sitemapXml({ siteUrl: site.url, entries, trailingSlash: 'always' });
+	const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => new URL(m[1]).pathname).sort();
+	assert.deepEqual(groups.flatMap((g) => g.links.map((l) => l.href)).sort(), locs);
+});
+
+test('sitemap groups refuse an entry with no title or no group', () => {
+	assert.throws(() => sitemapGroups({ entries: [{ path: '/x', group: 'Work' }] }), /\/x: title is missing/);
+	assert.throws(() => sitemapGroups({ entries: [{ path: '/x', title: 'X' }] }), /\/x: group is missing/);
+	assert.throws(() => sitemapGroups({ entries: [{ path: '/x', title: ' ', group: 'Work' }] }), /title is missing/);
+	assert.deepEqual(sitemapGroups({ entries: [] }), []);
 });
 
 test('sitemap with no entries is still a valid urlset; too many entries throw', () => {

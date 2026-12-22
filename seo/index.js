@@ -3,6 +3,6 @@
 export { normalizeSiteUrl, canonicalPath, canonicalUrl, absoluteUrl } from './urls.js';
 export { escapeXml } from './xml.js';
 export { buildHead, robotsMeta, jsonLdScript, defaultTitles } from './head.js';
-export { sitemapXml } from './sitemap.js';
+export { sitemapXml, sitemapGroups } from './sitemap.js';
 export { robotsTxt } from './robots.js';
 export { llmsTxt } from './llms.js';
