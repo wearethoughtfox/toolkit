@@ -118,6 +118,7 @@ Do this after the adoptions in step 7, so the catalog describes the API the site
 
 - Move a copied site (Brick House, WATF, Ashbright, Clubs) onto the toolkit only when it's next being worked on, with a snapshot baseline first
 - Run `emil-prep-for-prod` before each launch
+- Run `npm run cms -- <site>` in `tools/site-snapshots/` after changing a page or its Sveltia fields: it finds text nobody can edit, fields in the wrong order and content a save would drop (added 23 December)
 - Forms off Netlify: `tools/forms/` (PocketBase hooks on Coolify, Maillayer for newsletters). Brick House's contact form first, when its DNS moves; then robertocarroll.com's signup
 
 ## Watching

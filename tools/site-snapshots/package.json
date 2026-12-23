@@ -2,14 +2,16 @@
   "name": "site-snapshots",
   "private": true,
   "type": "module",
-  "description": "Screenshot every page of each Thought Fox site and diff against a baseline, and check the sitemap for pages nothing links to",
+  "description": "Screenshot every page of each Thought Fox site and diff against a baseline, and check the sitemap for pages nothing links to, and the Sveltia fields for each page",
   "scripts": {
     "baseline": "node snap.js baseline",
     "compare": "node snap.js compare",
     "orphans": "node orphans.js",
+    "cms": "node cms-check.js",
     "test": "node --test \"*.test.js\""
   },
   "dependencies": {
+    "js-yaml": "^4.3.3",
     "pixelmatch": "^8.0.0",
     "playwright": "1.58",
     "pngjs": "^7.0.0"

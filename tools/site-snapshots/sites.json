@@ -3,11 +3,14 @@
   "maxPages": 80,
   "sites": [
     { "name": "ashbright", "dir": "../../../ashbright-site", "port": 5201 },
-    { "name": "brickhouse", "dir": "../../../brickhouse-site", "port": 5202, "paths": ["/thanks"] },
+    { "name": "brickhouse", "dir": "../../../brickhouse-site", "port": 5202, "paths": ["/thanks"],
+      "cms": { "pages": { "site": "/", "services": "/services/{{slug}}/", "work": "/work/{{slug}}/" } } },
     { "name": "clubs", "dir": "../../../clubs-site", "port": 5203 },
-    { "name": "watf", "dir": "../../../wearethoughtfox-site", "port": 5204 },
+    { "name": "watf", "dir": "../../../wearethoughtfox-site", "port": 5204,
+      "cms": { "pages": { "calls": "/calls/", "blog": "/blog/{{slug}}/", "work": "/work/{{slug}}/" } } },
     { "name": "starter", "dir": "../../playground", "port": 5205, "paths": ["/palette"] },
     { "name": "root", "dir": "../../../root-pilates-cafe", "port": 5206 },
-    { "name": "robertocarroll", "dir": "../../../robertocarroll", "port": 5207 }
+    { "name": "robertocarroll", "dir": "../../../robertocarroll", "port": 5207,
+      "cms": { "pages": { "now": "/now/", "about": "/about/", "writing": "/writing/", "journal": "/journal/{{filename}}/", "journalism": "/journalism/{{filename}}/", "work": "/work/{{filename}}/" } } }
   ]
 }

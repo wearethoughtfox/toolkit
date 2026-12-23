@@ -63,6 +63,36 @@ A page can be unlinked on purpose — a print sheet, a page handed out by its UR
 
 `npm test` runs its tests (`orphans.test.js`): a true orphan, a page only the sitemap page links to, an island of two pages, a page linked only by its canonical, the slash and `.html` spellings, an unreadable home page, and `--url` against a stubbed server.
 
+## Sveltia check
+
+`cms-check.js` compares each page with the fields Sveltia offers for it.
+
+```bash
+npm run cms -- root
+```
+
+It builds the site, reads every page and reports:
+
+- **Lost on save:** content stored in a file but missing from `static/admin/config.yml`. Sveltia drops it the next time someone saves.
+- **Files Sveltia can't see:** a post with the wrong file extension.
+- **Wrong order:** the fewest fields that would have to move for the form to follow the page. It looks at the sections on a page and at the fields inside a section.
+- **Not shown:** a field whose text is on no page.
+- **Not editable:** text on a page that no field holds. "(part)" means a field supplies some of it and the rest is in the code.
+
+It changes nothing, and exits 1 when it finds something. It needs no browser and no server: a page rendered at request time is rendered from the build, so it runs in Claude's sandbox.
+
+- `--no-build` checks the build on disk
+- `--all` prints every finding, not the first eight in each group
+- `--url=https://example.com` checks a running site against the config and content on this machine
+
+In `sites.json`, `cms.pages` gives the address of each form by its name in the config, such as `"blog": "/blog/{{slug}}/"`. Use `{{filename}}` where the site's address is the file name. A `preview_path` in the config does the same job, so Root needs no entry. `cms.ignore` is a list of texts to leave out, for words you mean to keep in the code.
+
+What it can't judge:
+
+- A field whose text is missing from the page, or there twice, has no place, so its order isn't checked. Nor are image descriptions, or fields that also feed the search result.
+- "Not shown" can be right for now: a field for an offer you have hidden, or one that only appears on some dates.
+- A few lines with code or unusual Markdown are reported as not editable when they are.
+
 ## Notes
 
 - It uses the Microsoft Edge installed on the Mac, not a browser downloaded by Playwright. For Playwright's own Chromium, run `npx playwright install chromium` and set `SNAP_BROWSER=chromium`. Take a baseline and its comparison with the same browser, or font rendering will show up as changes.
