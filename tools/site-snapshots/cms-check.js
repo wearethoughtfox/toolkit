@@ -396,7 +396,8 @@ export async function checkCms({ forms, listed = [], getPage, ignore = [] }) {
 		const shown = new Map();
 		for (const entry of form.entries)
 			for (const leaf of leaves(form.fields, entry.data)) {
-				if (leaf.kind !== 'prose' || !leaf.runs.length) continue;
+				// A bare number or time is usually reworded: 09:00 becomes 9.
+				if (leaf.kind !== 'prose' || !leaf.runs.some((text) => /\p{L}/u.test(text))) continue;
 				shown.set(leaf.path, shown.get(leaf.path) || leaf.runs.some((text) => contains(shownText, text)));
 			}
 		return {

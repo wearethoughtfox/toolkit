@@ -79,6 +79,11 @@ test('a field on no page is not shown, one used only in the head is', async () =
 	assert.deepEqual((await check(fields, data, html)).forms[0].unshown, ['intro']);
 });
 
+test('a time the page rewords is not called missing', async () => {
+	const result = await check([string('opens')], { opens: '09:00' }, main('<p>Open from 9</p>'));
+	assert.deepEqual(result.forms[0].unshown, []);
+});
+
 test('text typed into the page is not editable, and ignored text is left out', async () => {
 	const html = main('<h1>Welcome in</h1><p>Typed into the code</p><p>Skip me</p>');
 	const result = await check([string('title')], { title: 'Welcome in' }, html, { ignore: ['Skip me'] });
