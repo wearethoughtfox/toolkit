@@ -22,3 +22,11 @@
     transition: opacity 0.4s ease var(--reveal-delay, 0ms);
   }
 }
+
+/* Going back, the page has already been seen: show it as it was left
+   (data-nav comes from motion/carry.js) */
+:root[data-nav='back'] [data-revealed] {
+  opacity: 1;
+  translate: none;
+  transition: none;
+}

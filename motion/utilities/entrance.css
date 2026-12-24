@@ -1,0 +1,47 @@
+/*
+ENTRANCE
+The first page of a visit arrives in order: each child of .entrance rises and
+fades in, one just after the other.
+
+  <div class="entrance"> mark, heading, text … </div>
+
+It plays on a page load only. carryTransitions() sets data-nav on <html> at the
+first navigation inside the site, and after that this does nothing: the page
+transition is the entrance. Keep it to one group, near the top of the page.
+
+Custom properties:
+  --entrance-duration (1s)
+  --entrance-stagger (120ms): the gap between one child and the next
+  --entrance-rise (2rem)
+*/
+
+@keyframes entrance-rise-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--entrance-rise, 2rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-nav]) .entrance > * {
+    animation: entrance-rise-in var(--entrance-duration, 1s) cubic-bezier(0.22, 1, 0.36, 1)
+      calc(var(--entrance-index, 0) * var(--entrance-stagger, 120ms)) backwards;
+  }
+
+  .entrance > :nth-child(2) {
+    --entrance-index: 1;
+  }
+
+  .entrance > :nth-child(3) {
+    --entrance-index: 2;
+  }
+
+  .entrance > :nth-child(n + 4) {
+    --entrance-index: 3;
+  }
+
+  /* Someone tabbing straight in shouldn't chase a moving link */
+  :root:not([data-nav]) .entrance > :focus-within {
+    animation: none;
+  }
+}

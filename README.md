@@ -78,6 +78,9 @@ motion/transitions/*/*.css    46 Segue page transitions (list: transitions.json)
 motion/components/*.svelte    ScrollScene, and the SVG masks for the four
                               transitions that need them
 motion/segue.js               segueTransitions() for onNavigate, segue() helper
+motion/carry.js, carry.css    carryTransitions() for onNavigate: the clicked
+                              picture travels, the rest crossfades
+motion/utilities/entrance.css The first page of a visit arrives in order
 motion/reveal.js              IntersectionObserver scroll-reveal action
 motion/scroll-scene.js        scrollScene action + lerp/phase/ease helpers
 motion/reduced-motion.js      prefers-reduced-motion readable store
@@ -88,6 +91,7 @@ palette/components/*.svelte   The /palette tools: PairExplorer, ContrastMatrix,
                               TonalRamps, SchemePreview
 
 type/utilities/text.css       Text utilities, Tachyons names
+type/utilities/label.css      .label: one small uppercase style for facts
 type/utilities/text-legacy.css  The v0.1.0 text utilities (old names)
 type/checks.js, css.js        typography.json checks and --type-* CSS
 type/measure.js               Browser-only measuring for the /type lab
@@ -237,6 +241,69 @@ the import. To try them, run the playground and open `/transitions`: it
 previews any one between the playground's pages, with a reduced-motion
 toggle. `tools/segue-bank/demo/` has them all on a plain page.
 
+### Quiet page transitions
+
+For a site that should feel calm: the picture you click travels to the next
+page, the new heading rises into place, and everything else crossfades. Going
+back carries the picture to the card it came from. Use this **or** one of the
+transitions above, not both.
+
+```css
+@import '@thoughtfox/toolkit/motion/carry.css';
+```
+
+```svelte
+<script>
+  import { onNavigate } from '$app/navigation';
+  import { carryTransitions } from '@thoughtfox/toolkit/motion/carry.js';
+  onNavigate(carryTransitions());
+</script>
+```
+
+That alone gives the crossfade. For the rest, mark up the pages:
+
+```svelte
+<!-- the list, and the project page: the address of the page the picture is for -->
+<img data-carry="/work/{item.slug}" … />
+
+<!-- a picture inside rendered Markdown: mark the container, name the element -->
+<div data-carry="/work/{item.slug}" data-carry-select="img">{@html item.html}</div>
+
+<!-- a heading that rises in -->
+<h1 data-rise>{item.title}</h1>
+```
+
+To raise every page's heading without marking each one, pass a selector:
+`carryTransitions({ rise: '[data-rise], main h1' })`.
+
+- Only a picture on screen at both ends is carried, so nothing flies in from
+  outside the window.
+- Set `--carry-duration`, `--carry-duration-back`, `--carry-ease`,
+  `--carry-rise` and `--carry-radius` on `:root` to tune it.
+- Whatever must stay above the travelling picture needs a name of its own, such
+  as `view-transition-name: site-frame`.
+- Remove any Svelte `in:`/`out:` transition on the page wrapper: it keeps two
+  pages in the document at once and both end up in the picture.
+- Smooth scrolling is held off during the change and put back after it.
+- `<html data-nav="forward|back">` is set at each navigation. Turn scroll
+  reveals off for `back`, or the card is still hidden when the picture lands.
+
+`motion/utilities/entrance.css` is the partner for the first page of a visit:
+the children of `.entrance` arrive one after the other, on a page load only.
+
+With reduced motion there is a 180ms crossfade and no movement. The timings
+come from looking at how [frankchimero.com](https://frankchimero.com) does it
+(December 2026); the code is ours, because his relies on full page loads and
+SvelteKit doesn't make any.
+
+### Labels
+
+`type/utilities/label.css` has one small uppercase style, `.label`, for the
+facts around the content: dates, years, navigation, captions. Titles stay in
+the reading face at regular weight. That pair, plus space, replaces most bold
+and most extra heading sizes. Set `--font-label` (a "Label" entry in
+`fonts.json`) and `--label-size`, `--label-tracking`, `--label-color`.
+
 ### Design tokens
 
 Sites keep token JSON in `src/lib/design-tokens/` and generate
@@ -337,6 +404,19 @@ the package installs.
   style it.
 - Blocks (buttons, cards, navs) stay in each site — they carry the brand.
 - Rule of two: nothing enters this package until at least two sites need it.
+
+## v0.4.0
+
+**New: quiet page transitions, entrances and labels.** `motion/carry.js` with
+`motion/carry.css`, `motion/utilities/entrance.css`, and
+`type/utilities/label.css`. All three are described under Usage. Used by
+robertocarroll.com, Brick House and We Are Thought Fox.
+
+`motion/utilities/reveal.css` shows its content at once on a page someone goes
+back to, when `data-nav="back"` is set. Sites that don't use
+`carryTransitions()` see no change.
+
+Nothing to do when upgrading.
 
 ## v0.3.1
 

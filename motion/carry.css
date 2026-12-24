@@ -1,0 +1,83 @@
+/*
+CARRY
+Quiet page transitions, paired with motion/carry.js: the clicked picture
+travels, the new heading rises, the rest of the page crossfades.
+
+Use this or one file from motion/transitions/, not both.
+
+Custom properties, set on :root:
+  --carry-duration (450ms): the picture's journey and the crossfade
+  --carry-duration-back (360ms): the same, going back
+  --carry-ease: fast start, long settle
+  --carry-rise (1.5rem): how far the heading travels
+  --carry-radius (0): the picture's corner radius, if it has one
+
+Anything that must stay above the travelling picture (a sticky header, a
+frame round the window) needs its own view-transition-name.
+*/
+
+@keyframes carry-rise-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--carry-rise, 1.5rem);
+  }
+}
+
+@keyframes carry-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes carry-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The page underneath stays clickable while the transition settles */
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(*) {
+    animation-duration: var(--carry-duration, 450ms);
+    animation-timing-function: var(--carry-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+
+  :root:active-view-transition-type(backwards)::view-transition-group(*) {
+    animation-duration: var(--carry-duration-back, 360ms);
+  }
+
+  /* The two ends are often cropped differently. Fill the moving box at both. */
+  ::view-transition-group(carry) {
+    overflow: clip;
+    border-radius: var(--carry-radius, 0);
+  }
+
+  ::view-transition-old(carry),
+  ::view-transition-new(carry) {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  ::view-transition-new(carry-heading) {
+    animation: carry-rise-in 600ms var(--carry-ease, cubic-bezier(0.22, 1, 0.36, 1)) 120ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*) {
+    animation: none;
+  }
+
+  ::view-transition-old(*) {
+    animation: carry-fade-out 180ms ease-out both;
+  }
+
+  ::view-transition-new(*) {
+    animation: carry-fade-in 180ms ease-out both;
+  }
+}
