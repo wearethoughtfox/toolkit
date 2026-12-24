@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
+const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 
 const BIN = process.env.POCKETBASE_BIN;
@@ -38,6 +39,8 @@ module.exports = function () {
       guarded: { fields: ["email"], required: ["email"], thanks: "/thanks", turnstile: true },
     },
     subscribe: { maillayerForm: "news", thanks: "/subscribed" },
+    booking: { secretEnv: "CAL_SECRET_TEST" },
+    notion: { tokenEnv: "NOTION_TOKEN_TEST", dataSourceEnv: "NOTION_SOURCE_TEST", columns: { email: ["Email"], booking: ["Booked for"] } },
   } } };
 };
 `;
@@ -94,7 +97,7 @@ test.describe("PocketBase integration", { skip: !BIN && "set POCKETBASE_BIN to r
       let body = "";
       req.on("data", (c) => (body += c));
       req.on("end", () => {
-        fakeCalls.push({ url: req.url, body });
+        fakeCalls.push({ url: req.url, body, headers: req.headers });
         res.setHeader("content-type", "application/json");
         if (req.url === "/siteverify") {
           const ok = new URLSearchParams(body).get("response") === "good-token";
@@ -103,6 +106,12 @@ test.describe("PocketBase integration", { skip: !BIN && "set POCKETBASE_BIN to r
           const email = JSON.parse(body).email;
           res.statusCode = email === "broken@test.example" ? 500 : 200;
           res.end("{}");
+        } else if (req.url === "/v1/data_sources/ds-1") {
+          res.end(JSON.stringify({ properties: { Client: { type: "title" }, Email: { type: "email" }, "Booked for": { type: "date" } } }));
+        } else if (req.url === "/v1/pages") {
+          const refuse = body.includes("nonotion@test.example");
+          res.statusCode = refuse ? 400 : 200;
+          res.end(JSON.stringify(refuse ? { code: "validation_error" } : { url: "https://notion.example/row" }));
         } else {
           res.statusCode = 404;
           res.end("{}");
@@ -137,6 +146,10 @@ test.describe("PocketBase integration", { skip: !BIN && "set POCKETBASE_BIN to r
           TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
           TURNSTILE_VERIFY_URL: fakeUrl + "/siteverify",
           MAILLAYER_URL: fakeUrl,
+          NOTION_API_URL: fakeUrl,
+          NOTION_TOKEN_TEST: "ntn_test",
+          NOTION_SOURCE_TEST: "ds-1",
+          CAL_SECRET_TEST: "cal-secret",
           TRUSTED_PROXY_HEADER: "CF-Connecting-IP",
           FORMS_RATE_LIMIT_MAX: String(RATE_LIMIT),
           // Mail is caught by the test hook, so this server is never used.
@@ -268,6 +281,44 @@ test.describe("PocketBase integration", { skip: !BIN && "set POCKETBASE_BIN to r
     const rec = (await getJson("/api/test/records")).find((x) => x.email === "broken@test.example");
     assert.equal(rec.form, "subscribe");
     assert.match(rec.data.maillayer_error, /500/);
+  });
+
+  test("Notion: an enquiry is added, and the email links to it", async () => {
+    await post("/api/forms/test/contact", { name: "Nora", email: "nora@test.example", message: "Hello" });
+    const call = fakeCalls.find((c) => c.url === "/v1/pages" && c.body.includes("nora@test.example"));
+    assert.ok(call, "a page was created");
+    assert.equal(call.headers.authorization, "Bearer ntn_test");
+    const page = JSON.parse(call.body);
+    assert.equal(page.properties.Client.title[0].text.content, "Nora");
+    assert.deepEqual(page.properties.Email, { email: "nora@test.example" });
+    const mail = (await getJson("/api/test/mail")).find((m) => m.subject.includes("Nora"));
+    assert.match(mail.text, /Added to Notion: https:\/\/notion\.example\/row/);
+  });
+
+  test("Notion refuses: still a 303, still saved, and the email says so", async () => {
+    const r = await post("/api/forms/test/contact", { name: "Nono", email: "nonotion@test.example", message: "Hello" });
+    assert.equal(r.status, 303);
+    assert.ok((await getJson("/api/test/records")).some((x) => x.email === "nonotion@test.example"));
+    const mail = (await getJson("/api/test/mail")).find((m) => m.subject.includes("Nono"));
+    assert.match(mail.text, /NOT added to Notion \(Notion answered 400 validation_error\)/);
+  });
+
+  test("booking: PocketBase's own signature check accepts Cal.com and refuses others", async () => {
+    // Odd spacing and an accent: the signature must be over the exact bytes.
+    const text = '{ "triggerEvent":"BOOKING_CREATED",  "payload":{"eventTitle":"Caf\u00e9 visit","startTime":"2027-01-12T10:00:00Z","attendees":[{"name":"Zo\u00eb","email":"zoe@test.example"}]}}';
+    const sendBooking = (signature) =>
+      fetch(BASE + "/api/forms/test/booking", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-cal-signature-256": signature, "cf-connecting-ip": nextIp() },
+        body: text,
+      });
+    assert.equal((await sendBooking("0".repeat(64))).status, 401);
+    const ok = await sendBooking(crypto.createHmac("sha256", "cal-secret").update(text).digest("hex"));
+    assert.equal(ok.status, 200);
+    const rec = (await getJson("/api/test/records")).find((x) => x.email === "zoe@test.example");
+    assert.equal(rec.data.name, "Zo\u00eb");
+    const call = fakeCalls.find((c) => c.url === "/v1/pages" && c.body.includes("zoe@test.example"));
+    assert.deepEqual(JSON.parse(call.body).properties["Booked for"], { date: { start: "2027-01-12T10:00:00Z" } });
   });
 
   test("rate limit: the same IP is stopped after the limit", async () => {

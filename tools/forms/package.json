@@ -5,7 +5,9 @@
 	"type": "commonjs",
 	"scripts": {
 		"test": "node --test test/*.test.js",
-		"test:pocketbase": "node --test test/integration.test.js"
+		"test:pocketbase": "node --test test/integration.test.js",
+		"dev": "node scripts/dev.js",
+		"notion:check": "node scripts/notion-check.js"
 	},
 	"engines": {
 		"node": ">=20"

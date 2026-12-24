@@ -16,6 +16,11 @@
 //   notifyEnv   env var with the notification address(es)
 //   honeypot    the hidden field that must stay empty
 //   forms       { formName: { fields, required, thanks, error?, turnstile? } }
+//   notion      { tokenEnv, dataSourceEnv, columns } to add each message to
+//               the client's Notion database. Leave it out for no Notion.
+//               `columns` lists the column names we recognise, in any case;
+//               the title column is always found by itself
+//   booking     { secretEnv } to accept Cal.com's booking webhook
 //   subscribe   { maillayerForm, thanks, error?, turnstile? } for the newsletter
 //
 // After a change, redeploy PocketBase (or restart it locally).
@@ -42,6 +47,23 @@ module.exports = function config(getenv) {
           turnstile: false,
         },
       },
+      // Cal.com calls /api/forms/brickhouse/booking for each new booking.
+      // Refused until the secret is set, here and in Cal.com.
+      booking: { secretEnv: "CAL_WEBHOOK_SECRET_BRICKHOUSE" },
+      // April manages her clients in Notion. Does nothing until both env
+      // vars are set. Check it with: npm run notion:check
+      notion: {
+        tokenEnv: "NOTION_TOKEN_BRICKHOUSE",
+        dataSourceEnv: "NOTION_DATA_SOURCE_BRICKHOUSE",
+        columns: {
+          email: ["Email", "Email address", "Contact email", "E-mail"],
+          phone: ["Phone", "Phone number", "Telephone", "Mobile"],
+          message: ["Message", "Enquiry", "Notes"],
+          source: ["Source", "Lead source", "Enquiry source"],
+          received: ["Received", "Date received", "Enquiry date", "First contact"],
+          booking: ["Booking", "Booked for", "Appointment"],
+        },
+      },
     },
 
     // robertocarroll.com: the newsletter signup (Buttondown today).
@@ -64,6 +86,9 @@ module.exports = function config(getenv) {
   // A demo site for trying this locally with `docker compose up`.
   // It exists only when FORMS_DEMO=1, so it is never live in production.
   if (getenv("FORMS_DEMO") === "1") {
+    // Brick House's site running on this machine (npm run dev, port 5181).
+    sites.brickhouse.url = "http://localhost:5181";
+
     sites.demo = {
       name: "Demo",
       url: "http://localhost:8090",

@@ -234,6 +234,10 @@ function buildNotification(opts) {
   });
   lines.push("");
   if (opts.email) lines.push("Reply to this email to answer " + who + ".");
+  if (opts.notion && opts.notion.url) lines.push("Added to Notion: " + opts.notion.url);
+  if (opts.notion && opts.notion.problem) {
+    lines.push("NOT added to Notion (" + opts.notion.problem + "). Please add this one by hand.");
+  }
   if (opts.recordId) lines.push("Saved in PocketBase (form_submissions) as " + opts.recordId + ".");
   var text = lines.join("\n");
 
@@ -303,6 +307,183 @@ function maillayerRequest(baseUrl, formSlug, fields) {
 }
 
 // ---------------------------------------------------------------------------
+// Notion: add a row to the client's own database
+// ---------------------------------------------------------------------------
+//
+// The client owns the database and will rename and add columns, so nothing
+// here depends on their names. We read the columns first, always fill the
+// title column whatever it is called, fill any others we recognise, and
+// put the whole message in the page itself. A renamed column means one
+// empty cell, never a lost enquiry.
+//
+// Docs: https://developers.notion.com/reference/post-page
+// The version is pinned: Notion changes behaviour only when this changes.
+var NOTION_VERSION = "2025-09-03";
+var NOTION_TEXT_MAX = 2000; // Notion's limit for one piece of text
+
+// `baseUrl` is for tests only (NOTION_API_URL); leave it unset.
+function notionRequest(method, path, token, payload, baseUrl) {
+  return {
+    url: String(baseUrl || "https://api.notion.com").replace(/\/+$/, "") + "/v1/" + path,
+    method: method,
+    headers: {
+      authorization: "Bearer " + token,
+      "notion-version": NOTION_VERSION,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: payload ? JSON.stringify(payload) : "",
+    timeout: 5, // the visitor is waiting for the thank-you page
+  };
+}
+
+function notionColumnsRequest(token, dataSourceId, baseUrl) {
+  return notionRequest("GET", "data_sources/" + encodeURIComponent(dataSourceId), token, null, baseUrl);
+}
+
+function notionPageRequest(token, page, baseUrl) {
+  return notionRequest("POST", "pages", token, page, baseUrl);
+}
+
+// Long text has to be sent in pieces. Never cut an emoji in half: Notion
+// refuses the whole page if we do.
+function notionText(value) {
+  var rest = String(value || "");
+  var out = [];
+  while (rest.length && out.length < 100) {
+    var end = Math.min(rest.length, NOTION_TEXT_MAX);
+    var last = rest.charCodeAt(end - 1);
+    if (end < rest.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+    out.push({ type: "text", text: { content: rest.slice(0, end) } });
+    rest = rest.slice(end);
+  }
+  return out;
+}
+
+// A value in the shape its column type needs, or null if it doesn't fit.
+// `status` is left out on purpose: Notion fills in the default, and a page
+// can't add a new status.
+function notionValue(type, value) {
+  var v = String(value || "").trim();
+  if (!v) return null;
+  if (type === "rich_text") return { rich_text: notionText(v) };
+  if (type === "email") return isValidEmail(v) ? { email: v } : null;
+  if (type === "phone_number") return { phone_number: v.slice(0, 200) };
+  if (type === "select") return { select: { name: v.replace(/,/g, " ").slice(0, 100) } };
+  if (type === "date") return /^\d{4}-\d{2}-\d{2}/.test(v) ? { date: { start: v } } : null;
+  return null;
+}
+
+function notionParagraph(text) {
+  return { object: "block", type: "paragraph", paragraph: { rich_text: notionText(text) } };
+}
+
+// opts: { dataSourceId, schema, columns, title, values, body }
+//   schema   the `properties` object Notion returned for the database
+//   columns  from config.js: { email: ["Email", "Email address"], … }
+//   values   { email: "ann@example.com", … }, with the same keys
+//   body     lines of text for the page itself
+// Returns { page, filled, skipped }, or throws if there is no title column.
+function notionPage(opts) {
+  var schema = opts.schema || {};
+  var names = Object.keys(schema);
+  var properties = {};
+  var filled = [];
+  var skipped = [];
+
+  var titleName = names.filter(function (n) {
+    return schema[n] && schema[n].type === "title";
+  })[0];
+  if (titleName === undefined) throw new Error("the Notion database has no title column");
+  properties[titleName] = { title: notionText(oneLine(opts.title, 200)) };
+  filled.push(titleName);
+
+  Object.keys(opts.columns || {}).forEach(function (key) {
+    var value = opts.values[key];
+    if (value === undefined || value === "") return;
+    var wanted = opts.columns[key].map(function (n) {
+      return n.toLowerCase();
+    });
+    var name = names.filter(function (n) {
+      return !properties[n] && wanted.indexOf(n.trim().toLowerCase()) !== -1;
+    })[0];
+    var shaped = name === undefined ? null : notionValue(schema[name].type, value);
+    if (shaped) {
+      properties[name] = shaped;
+      filled.push(name);
+    } else {
+      skipped.push(key);
+    }
+  });
+
+  return {
+    page: {
+      parent: { type: "data_source_id", data_source_id: opts.dataSourceId },
+      properties: properties,
+      children: (opts.body || []).filter(Boolean).map(notionParagraph),
+    },
+    filled: filled,
+    skipped: skipped,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Cal.com bookings
+// ---------------------------------------------------------------------------
+//
+// Docs: https://cal.com/help/webhooks (payload version 2021-10-20). The
+// signature is HMAC-SHA256 of the raw body, in hex, in the header
+// X-Cal-Signature-256; the docs don't give the encoding, Cal.com's source
+// does (packages/features/webhooks/lib/sendPayload.ts, 24 December 2026).
+function readBooking(payload) {
+  var p = payload || {};
+  var who = (p.attendees && p.attendees[0]) || {};
+  var answers = p.responses || {};
+  function answer(key) {
+    var v = answers[key] && answers[key].value;
+    return typeof v === "string" ? v : "";
+  }
+  function clean(v, max) {
+    return String(v || "").trim().slice(0, max);
+  }
+  var email = clean(who.email || answer("email"), LIMITS.emailChars);
+  return {
+    name: oneLine(who.name || answer("name"), LIMITS.nameChars),
+    email: isValidEmail(email) ? email : "",
+    phone: clean(who.phoneNumber || answer("attendeePhoneNumber"), 50),
+    event: oneLine(p.eventTitle || p.title, LIMITS.nameChars),
+    start: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(p.startTime)) ? String(p.startTime) : "",
+    notes: clean(p.additionalNotes || answer("notes"), LIMITS.fieldChars),
+    uid: clean(p.uid, 100),
+  };
+}
+
+// "2027-06-01T09:00:00Z" -> "Tuesday 1 June 2027, 10:00 (UK time)".
+// Cal.com sends UTC. PocketBase's JavaScript has no time zones, so work out
+// British Summer Time here: it runs from 01:00 UTC on the last Sunday of
+// March to 01:00 UTC on the last Sunday of October.
+function ukTime(iso) {
+  var t = Date.parse(iso);
+  if (isNaN(t)) return String(iso);
+  function lastSunday(year, month) {
+    var end = new Date(Date.UTC(year, month + 1, 0, 1));
+    return end.getTime() - end.getUTCDay() * 86400000;
+  }
+  var year = new Date(t).getUTCFullYear();
+  if (t >= lastSunday(year, 2) && t < lastSunday(year, 9)) t += 3600000;
+  var d = new Date(t);
+  var days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function two(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+  return (
+    days[d.getUTCDay()] + " " + d.getUTCDate() + " " + months[d.getUTCMonth()] + " " + d.getUTCFullYear() +
+    ", " + two(d.getUTCHours()) + ":" + two(d.getUTCMinutes()) + " (UK time)"
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------
 
@@ -348,5 +529,13 @@ module.exports = {
   turnstileRequest: turnstileRequest,
   turnstilePassed: turnstilePassed,
   maillayerRequest: maillayerRequest,
+  NOTION_VERSION: NOTION_VERSION,
+  notionRequest: notionRequest,
+  notionColumnsRequest: notionColumnsRequest,
+  notionPageRequest: notionPageRequest,
+  notionText: notionText,
+  notionPage: notionPage,
+  readBooking: readBooking,
+  ukTime: ukTime,
   errorPage: errorPage,
 };

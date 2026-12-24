@@ -3,9 +3,11 @@
 // Public form routes for Thought Fox's static sites.
 //
 //   POST /api/forms/{site}/subscribe   newsletter signup → Maillayer
+//   POST /api/forms/{site}/booking     Cal.com webhook → saved + Notion
 //   POST /api/forms/{site}/{form}      any other form → saved + emailed
+//                                      (+ Notion, if the site has it)
 //
-// Both accept an ordinary HTML form post (urlencoded or multipart) and
+// The form routes accept an ordinary HTML form post (urlencoded or multipart) and
 // answer with a 303 redirect to the site's thank-you page, so a static
 // site's <form method="POST" action="…"> works with no JavaScript. A
 // fetch() with a JSON body, or with "Accept: application/json", gets JSON
@@ -29,6 +31,15 @@ routerAdd(
   "POST",
   "/api/forms/{site}/subscribe",
   (e) => require(`${__hooks}/forms/pocketbase.js`).run(e, "subscribe"),
+  $apis.bodyLimit(FORMS_BODY_LIMIT),
+);
+
+// Called by Cal.com, not by a page. "booking" is more specific than
+// "{form}" too.
+routerAdd(
+  "POST",
+  "/api/forms/{site}/booking",
+  (e) => require(`${__hooks}/forms/pocketbase.js`).run(e, "booking"),
   $apis.bodyLimit(FORMS_BODY_LIMIT),
 );
 

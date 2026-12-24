@@ -27,6 +27,17 @@ function makeDeps() {
     config: configFn(getenv),
     getenv: getenv,
 
+    // The time in UTC, as "2026-12-24T11:30:00.000Z".
+    now: function () {
+      return new Date().toISOString();
+    },
+
+    // Is this really from Cal.com? equal() takes the same time either way,
+    // so the answer can't be guessed a character at a time.
+    signatureMatches: function (text, secret, signature) {
+      return $security.equal($security.hs256(text, secret), String(signature).toLowerCase());
+    },
+
     // Returns { statusCode, json }. Throws on network errors.
     httpSend: function (req) {
       var res = $http.send({
@@ -105,9 +116,23 @@ function send(e, res) {
   return e.html(res.status, res.html);
 }
 
-// kind: "form" or "subscribe"
+// kind: "form", "subscribe" or "booking"
 function run(e, kind) {
   var deps = makeDeps();
+  if (kind === "booking") {
+    // The signature covers the exact bytes sent, so read the raw body.
+    return send(
+      e,
+      handler.handleBooking(
+        {
+          siteId: e.request.pathValue("site"),
+          rawText: toString(e.request.body),
+          signature: e.request.header.get("X-Cal-Signature-256"),
+        },
+        deps,
+      ),
+    );
+  }
   var req = toRequest(e);
   var res = kind === "subscribe" ? handler.handleSubscribe(req, deps) : handler.handleForm(req, deps);
   return send(e, res);

@@ -4,6 +4,7 @@ A shared forms back end for the static sites, to replace Netlify Forms when the 
 
 - `POST /api/forms/{site}/{form}` takes an ordinary HTML form post. It checks it, saves it in a `form_submissions` collection, emails the site's inbox and redirects (303) to the site's thank-you page. It works with JavaScript turned off.
 - `POST /api/forms/{site}/subscribe` adds an email address to a Maillayer list, for newsletter signups.
+- `POST /api/forms/{site}/booking` takes a signed Cal.com notification and adds the booking to the client's Notion.
 - A `fetch()` with a JSON body (or `Accept: application/json`) gets JSON back instead of a redirect.
 
 Brick House's contact form is the first user. robertocarroll.com's newsletter signup is the likely second.
@@ -16,6 +17,8 @@ Nothing here ships to sites: `tools/` isn't in the package's `files`.
 - [How a post is handled](#how-a-post-is-handled)
 - [Brick House: the form before and after](#brick-house-the-form-before-and-after)
 - [Newsletter signup (robertocarroll.com)](#newsletter-signup-robertocarrollcom)
+- [Notion: copy enquiries to a client database](#notion-copy-enquiries-to-a-client-database)
+- [Cal.com: copy bookings too](#calcom-copy-bookings-too)
 - [Install on Hetzner + Coolify + Cloudflare Tunnel](#install-on-hetzner--coolify--cloudflare-tunnel)
 - [Environment variables](#environment-variables)
 - [Privacy and retention](#privacy-and-retention)
@@ -31,7 +34,7 @@ Nothing here ships to sites: `tools/` isn't in the package's `files`.
 | Path | What it is |
 |---|---|
 | `pb_hooks/forms/config.js` | **The allowlist.** Every site, its forms, fields and thank-you pages |
-| `pb_hooks/forms.pb.js` | Registers the two routes and the daily retention job |
+| `pb_hooks/forms.pb.js` | Registers the three routes and the daily retention job |
 | `pb_hooks/settings.pb.js` | Applies SMTP, sender, proxy, rate limit and backup settings from env vars at each start |
 | `pb_hooks/forms/handler.js` | The request flow (honeypot, Turnstile, validation, save, email, redirect) |
 | `pb_hooks/forms/lib.js` | Pure helpers, tested with plain Node |
@@ -39,6 +42,8 @@ Nothing here ships to sites: `tools/` isn't in the package's `files`.
 | `pb_migrations/1762214400_created_form_submissions.js` | Creates the `form_submissions` collection |
 | `Dockerfile` | PocketBase v0.40.6 with the hooks and migration built in. Coolify builds this |
 | `docker-compose.yml`, `example/` | Run it locally with a demo form and Mailpit |
+| `scripts/notion-check.js` | Tries a Notion token and database before anything is deployed (`npm run notion:check`) |
+| `scripts/dev.js` | The whole flow on this machine with a pretend Notion (`npm run dev`) |
 | `test/` | Unit tests, flow tests with fakes, and an end-to-end test against a real PocketBase |
 | `.env.example` | Every env var, with notes |
 
@@ -51,8 +56,9 @@ Nothing here ships to sites: `tools/` isn't in the package's `files`.
 5. **Turnstile**, only for forms with `turnstile: true`. The token is checked with Cloudflare.
 6. **Fields.** Only the fields named in the config are kept. Each is trimmed and has a length limit. Required fields and the email address are checked.
 7. **Save** to `form_submissions`.
-8. **Email** the site's notification address, with `Reply-To` set to the sender. If the email fails, the record is still saved and the error is logged.
-9. **Redirect** with 303 to the thank-you page. For JSON: `{ "ok": true, "id": "…" }`.
+8. **Notion**, only for sites with a `notion` block and both its env vars set. If Notion fails, the message is still saved and emailed, and the email says it needs adding by hand.
+9. **Email** the site's notification address, with `Reply-To` set to the sender. If the email fails, the record is still saved and the error is logged.
+10. **Redirect** with 303 to the thank-you page. For JSON: `{ "ok": true, "id": "…" }`.
 
 When a check fails, an HTML post gets a small "Please check the form" page with a link back (or a redirect to the form's own `error` page, if it has one). A JSON post gets `{ "ok": false, "error": "…", "errors": { "field": "message" } }` with a 4xx status.
 
@@ -140,6 +146,35 @@ form.addEventListener("submit", async (event) => {
 The route takes `email` and an optional `name`, and sends them to Maillayer's form endpoint for the form named in `config.js` (`maillayerForm`). On success PocketBase stores nothing; Maillayer has the subscriber. If Maillayer can't be reached, the address is saved in `form_submissions` (form `subscribe`, with `data.maillayer_error`) so it can be added by hand, and the visitor still sees the thank-you page.
 
 **Before relying on it, check the request body.** Maillayer documents the endpoint, but not (in anything I could read) the body it expects. See [research notes](#maillayer). If it differs, change only `maillayerRequest()` in `pb_hooks/forms/lib.js` and its test.
+
+## Notion: copy enquiries to a client database
+
+Brick House keeps its clients in Notion, so each enquiry becomes a row there.
+
+The code reads the database's columns before each row, and fills the ones it recognises by name (the lists are in `config.js`, and capitals don't matter). The title column always gets the person's name, whatever it's called. A renamed or missing column is left out. The full message is always in the page itself, so nothing is lost. Status columns are left to Notion's own default.
+
+1. In Notion, as a workspace owner: [app.notion.com/developers/connections](https://app.notion.com/developers/connections) → **Developer connections** → **New connection**. Name it `Brick House website`, authentication method **API token**, then **Create connection**.
+2. **Configuration** tab: allow **Read content** and **Insert content** only. Copy the token.
+3. **Content access** tab → **Edit access** → choose the clients database, and nothing else.
+4. On your own computer, before touching the server:
+
+   ```bash
+   npm run notion:check
+   ```
+
+   It asks for the token (hidden as you type) and the database's link, lists the columns it will fill, and offers to add one row marked TEST. It ends with the two values for Coolify.
+5. In Coolify, set `NOTION_TOKEN_BRICKHOUSE` and `NOTION_DATA_SOURCE_BRICKHOUSE`, then redeploy. Remove either one to turn Notion off.
+
+The API version is pinned to `2025-09-03` in `lib.js`. Read Notion's upgrade guide before changing it.
+
+## Cal.com: copy bookings too
+
+Cal.com emails the studio and the visitor itself. This only adds the booking to Notion, and emails the studio if Notion refuses it.
+
+1. Make a long random secret and set it in Coolify as `CAL_WEBHOOK_SECRET_BRICKHOUSE`. Redeploy.
+2. In Cal.com: **Settings → Developer → Webhooks → New**. Subscriber URL `https://forms-brickhouse.wearethoughtfox.com/api/forms/brickhouse/booking`, event **Booking created** only, and the same secret.
+
+A notification without the right signature gets a 401. Cancelled and moved bookings aren't copied: the calendar is the place to check. The site's own booking page is set separately, with the booking link in its CMS.
 
 ## One instance per client
 
@@ -288,6 +323,9 @@ Set in Coolify for the PocketBase app. Also listed in `.env.example`.
 | `APP_URL` | no | PocketBase's public URL |
 | `FORMS_NOTIFY_BRICKHOUSE` | yes | Brick House's inbox. Comma-separated for several |
 | `FORMS_NOTIFY_ROBERTOCARROLL` | no | Not used by the subscribe route; for any future robertocarroll.com form |
+| `NOTION_TOKEN_BRICKHOUSE` | for Notion | The connection's API token |
+| `NOTION_DATA_SOURCE_BRICKHOUSE` | for Notion | The clients database's data source ID, from `npm run notion:check` |
+| `CAL_WEBHOOK_SECRET_BRICKHOUSE` | for bookings | The secret typed into Cal.com's webhook. Without it the route answers 503 |
 | `MAILLAYER_URL` | for newsletters | Maillayer's base URL |
 | `TURNSTILE_SECRET_KEY` | for Turnstile | The widget's secret key |
 | `FORMS_RATE_LIMIT_MAX`, `FORMS_RATE_LIMIT_SECONDS` | no | Default 5 posts per 60 seconds per IP |
@@ -304,6 +342,7 @@ Set in Coolify for the PocketBase app. Also listed in `.env.example`.
 - **Not stored:** IP address, user agent, referrer. The IP is used for the rate limit (in memory) and sent to Cloudflare with the Turnstile check, and that's all. It's left out of PocketBase's request logs too (below).
 - **Who can read it:** superusers only. The collection has no public API rules.
 - **Retention:** a job runs daily at 03:17 and deletes spam after 30 days and every record after 365 days (both set by env vars). The notification email is the working copy. PocketBase's copy is the backup and the audit trail. Backups keep deleted records until the backups themselves roll over.
+- **Notion and Cal.com:** if they're on, Notion holds the name, email and message (or booking), and the retention job doesn't reach it. The client deletes those rows. A booking is also kept here, as a submission to the form `booking`.
 - **Newsletter:** a successful signup is only in Maillayer. Unsubscribes and deletion happen there.
 - **Request logs:** PocketBase logs each request (method, path, status) and keeps the logs for 5 days (Settings → Logs). It would log the IP too, but `settings.pb.js` turns that off at every start. Set `PB_LOG_IP=true` to keep IPs for a while, for example while looking into abuse.
 
@@ -333,6 +372,14 @@ FORMS_DEMO=1 FORMS_NOTIFY_DEMO=you@example.com ./pocketbase serve \
 
 (Without SMTP the email fails and is logged; the post is still saved and redirected.)
 
+**The Brick House site, with a pretend Notion** (no accounts, no Docker):
+
+```bash
+POCKETBASE_BIN=/path/to/pocketbase npm run dev
+```
+
+Then run the Brick House site on port 5181 with `VITE_FORMS_URL=http://localhost:8090` and send its footer form. The row appears at <http://localhost:8091/>, which also has a button that pretends someone booked. No email is sent, and everything is thrown away when it stops.
+
 ## Tests
 
 ```bash
@@ -342,13 +389,14 @@ npm test
 
 - `test/lib.test.js`: the pure helpers.
 - `test/handler.test.js`: the whole flow, with fakes for the database, mail and HTTP.
+- `test/notion.test.js`: Notion, bookings and `notion:check`, with a pretend Notion that enforces the real one's limits.
 - `test/integration.test.js`: the real hooks and migration in a real PocketBase. It's skipped unless `POCKETBASE_BIN` points to a binary:
 
   ```bash
   POCKETBASE_BIN=~/bin/pocketbase npm test
   ```
 
-  It runs PocketBase in a temporary folder with a test config, catches outgoing mail instead of sending it, and fakes Turnstile and Maillayer. It checks the 303 redirect, urlencoded, multipart and JSON posts, the honeypot, Turnstile, the subscribe route, the rate limit, the retention job, the settings from env vars, and that the public API can't read the collection.
+  It runs PocketBase in a temporary folder with a test config, catches outgoing mail instead of sending it, and fakes Turnstile, Maillayer and Notion. It checks the 303 redirect, urlencoded, multipart and JSON posts, the honeypot, Turnstile, the subscribe and booking routes, the rate limit, the retention job, the settings from env vars, and that the public API can't read the collection.
 
 No dependencies to install: it's Node's built-in test runner (Node 20 or later).
 
@@ -372,7 +420,7 @@ ashbright: {
 },
 ```
 
-Then add `FORMS_NOTIFY_ASHBRIGHT` in Coolify and push. The form posts to `/api/forms/ashbright/enquiry`. A form can't be called `subscribe`: that name is the newsletter route.
+Then add `FORMS_NOTIFY_ASHBRIGHT` in Coolify and push. The form posts to `/api/forms/ashbright/enquiry`. A form can't be called `subscribe` or `booking`: those names are the newsletter and Cal.com routes.
 
 ## Upgrading PocketBase
 
